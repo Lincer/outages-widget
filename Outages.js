@@ -13,7 +13,7 @@ const subqueueNumber = isInversed ? subqueueParam.slice(0, -1) : subqueueParam;
 // Auto-update configuration
 const scriptName = 'Outages';
 const rawUrl = `https://raw.githubusercontent.com/Lincer/outages-widget/main/${scriptName}.js`;
-const currentVersion = "1.5";
+const currentVersion = "1.6";
 
 // Check for updates
 async function checkForUpdates() {
@@ -24,7 +24,7 @@ async function checkForUpdates() {
 
     // Simple version check: look for currentVersion in the remote file
     const versionMatch = updatedCode.match(/const currentVersion = "([^"]+)"/);
-    if (versionMatch && versionMatch[1] !== currentVersion) {
+    if (versionMatch && isNewerVersion(versionMatch[1], currentVersion)) {
       const scriptPath = fm.joinPath(fm.documentsDirectory(), `${scriptName}.js`);
 
       if (fm.isFileStoredIniCloud(scriptPath)) {
@@ -38,6 +38,18 @@ async function checkForUpdates() {
     }
   } catch (e) {
     console.log('Update check failed: ' + e.message);
+  }
+  return false;
+}
+
+function isNewerVersion(candidate, current) {
+  const candidateParts = candidate.split(".").map(Number);
+  const currentParts = current.split(".").map(Number);
+  const partCount = Math.max(candidateParts.length, currentParts.length);
+  for (let index = 0; index < partCount; index++) {
+    const candidatePart = candidateParts[index] || 0;
+    const currentPart = currentParts[index] || 0;
+    if (candidatePart !== currentPart) return candidatePart > currentPart;
   }
   return false;
 }
@@ -98,8 +110,9 @@ try {
   }
 }
 
-// Invert time slots if requested
-if (isInversed && timeStrings.length > 0) {
+// Invert time slots if requested. An empty outage schedule means power is
+// available for the full day.
+if (isInversed) {
   let inverted = [];
   let lastEnd = "00:00";
 
@@ -117,8 +130,82 @@ if (isInversed && timeStrings.length > 0) {
   timeStrings = inverted;
 }
 
+// Pick the outage interval that is active now, then the next future interval.
+function getVisibleOutages(slots, now = new Date()) {
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+  const parsed = slots.map((slot, index) => {
+    const match = slot.match(/^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$/);
+    if (!match) return null;
+    const start = Number(match[1]) * 60 + Number(match[2]);
+    const end = Number(match[3]) * 60 + Number(match[4]);
+    if (start < 0 || start >= 1440 || end <= start || end > 1440) return null;
+    return { text: `${match[1].padStart(2, '0')}:${match[2]}–${match[3].padStart(2, '0')}:${match[4]}`, start, end, index };
+  }).filter(Boolean).sort((a, b) => a.start - b.start || a.index - b.index);
+
+  const visible = parsed.filter(item => item.end > currentMinutes);
+  const current = visible.find(item => item.start <= currentMinutes && currentMinutes < item.end);
+  const featured = current || visible[0] || null;
+  const remaining = visible.filter(item => item !== featured);
+  return { featured, items: [featured, ...remaining].filter(Boolean).slice(0, 4), isCurrent: Boolean(current) };
+}
+
+function makeInterruptedBulbIcon(color, slashColor) {
+  const context = new DrawContext();
+  context.size = new Size(18, 18);
+  context.opaque = false;
+  context.setFillColor(color);
+  context.setStrokeColor(color);
+  context.setLineWidth(2);
+
+  const bulb = new Path();
+  bulb.move(new Point(9, 1.5));
+  bulb.addCurve(new Point(14.5, 7.5), new Point(14.5, 2.5), new Point(15, 5));
+  bulb.addCurve(new Point(12, 11.8), new Point(14, 10), new Point(13, 11));
+  bulb.addLine(new Point(11.5, 12.8));
+  bulb.addLine(new Point(6.5, 12.8));
+  bulb.addLine(new Point(6, 11.8));
+  bulb.addCurve(new Point(3.5, 7.5), new Point(4, 10), new Point(3.5, 9));
+  bulb.addCurve(new Point(9, 1.5), new Point(3, 3), new Point(4, 1.5));
+  bulb.closeSubpath();
+  context.addPath(bulb);
+  context.fillPath();
+
+  // A darker, tapered screw base keeps the bulb silhouette recognizable.
+  context.setFillColor(new Color("#d99c4b"));
+  const base = new Path();
+  base.move(new Point(6.5, 12.2));
+  base.addLine(new Point(11.5, 12.2));
+  base.addLine(new Point(10.8, 16.2));
+  base.addLine(new Point(7.2, 16.2));
+  base.closeSubpath();
+  context.addPath(base);
+  context.fillPath();
+
+  const threads = new Path();
+  threads.move(new Point(6.9, 13.3));
+  threads.addLine(new Point(11.1, 13.3));
+  threads.move(new Point(7.1, 14.5));
+  threads.addLine(new Point(10.9, 14.5));
+  threads.move(new Point(7.3, 15.7));
+  threads.addLine(new Point(10.7, 15.7));
+  context.setStrokeColor(new Color("#ffe6bb"));
+  context.setLineWidth(1);
+  context.addPath(threads);
+  context.strokePath();
+
+  const slash = new Path();
+  slash.move(new Point(2, 16));
+  slash.addLine(new Point(16, 2));
+  context.setStrokeColor(slashColor);
+  context.setLineWidth(2.5);
+  context.addPath(slash);
+  context.strokePath();
+  return context.getImage();
+}
+
 // Widget layout
-// gradient background for the widget
+// Keep the original blue palette and use a softly lighter blue for emphasis.
 function createGradientBackground(widget, colors) {
   const gradient = new LinearGradient();
   gradient.colors = colors;
@@ -131,6 +218,7 @@ const widget = new ListWidget();
 widget.url = "https://hoe.com.ua/page/pogodinni-vidkljuchennja";
 const BACKGROUND_COLOR = [new Color("#2e5387"), new Color("#395a81")];
 createGradientBackground(widget, BACKGROUND_COLOR);
+widget.setPadding(14, 11, 9, 11);
 
 // header row
 const headerRow = widget.addStack();
@@ -140,7 +228,7 @@ headerRow.centerAlignContent();
 const symbol = SFSymbol.named("bolt.fill")
 const image = symbol.image
 const img = headerRow.addImage(image)
-img.imageSize = new Size(24, 24)
+img.imageSize = new Size(19, 19)
 img.tintColor = isInversed ? Color.green() : Color.red();
 
 headerRow.addSpacer(5);
@@ -153,7 +241,7 @@ headerText.textColor = new Color("#e4e3df");
 headerText.font = Font.boldSystemFont(14);
 headerText.leftAlignText();
 
-widget.addSpacer(10);
+widget.addSpacer(6);
 
 // wasn't able to fetch data, and cache expired/non-existant
 if (!hasOutageData) {
@@ -164,23 +252,85 @@ if (!hasOutageData) {
 }
 // no planned outages
 else if (timeStrings.length < 1) {
-  const nameText = widget.addText("Заплановані відключення відсутні");
+  const nameText = widget.addText(isInversed
+    ? "Періодів підключення немає"
+    : "Заплановані відключення відсутні");
   nameText.textColor = new Color("#e4e3df");
   nameText.font = Font.regularSystemFont(16);
   nameText.centerAlignText();
 }
 // have the planned outages
 else {
-  // add all time slots
-  timeStrings.forEach(time => {
-    const nameText = widget.addText(time);
-    nameText.textColor = new Color("#e4e3df");
-    nameText.font = Font.regularSystemFont(16);
-    nameText.leftAlignText();
+  const schedule = getVisibleOutages(timeStrings);
 
-    widget.addSpacer(10);
-  })
+  if (schedule.items.length === 0) {
+    const doneText = widget.addText(isInversed
+      ? "Періодів підключення більше немає"
+      : "Відключень більше немає");
+    doneText.textColor = new Color("#e4e3df");
+    doneText.font = Font.regularSystemFont(14);
+    doneText.centerAlignText();
+  } else {
+    if (schedule.featured) {
+      const featuredCard = widget.addStack();
+      featuredCard.layoutVertically();
+      featuredCard.backgroundColor = schedule.isCurrent
+        ? (isInversed ? new Color("#596d6d") : new Color("#69665f"))
+        : new Color("#4a6d98");
+      featuredCard.cornerRadius = 10;
+      featuredCard.setPadding(5, 7, 5, 7);
+
+      const featuredLabelRow = featuredCard.addStack();
+      featuredLabelRow.centerAlignContent();
+      const currentSlot = schedule.isCurrent;
+      const hasCustomCurrentIcon = currentSlot && !isInversed;
+      const featuredIconImage = currentSlot && !isInversed
+        ? makeInterruptedBulbIcon(new Color("#f0c078"), new Color("#e34646"))
+        : SFSymbol.named(currentSlot ? (isInversed ? "lightbulb.fill" : "bolt.fill") : "clock").image;
+      const featuredIcon = featuredLabelRow.addImage(featuredIconImage);
+      featuredIcon.imageSize = hasCustomCurrentIcon ? new Size(15, 15) : new Size(12, 12);
+      if (!hasCustomCurrentIcon) {
+        featuredIcon.tintColor = currentSlot
+          ? (isInversed ? new Color("#b8dfa7") : new Color("#f0c078"))
+          : new Color("#d9e4f1");
+      }
+      featuredLabelRow.addSpacer(4);
+
+      const featuredLabel = featuredLabelRow.addText(isInversed
+        ? (currentSlot ? "ПОТОЧНЕ ПІДКЛЮЧЕННЯ" : "НАСТУПНЕ ПІДКЛЮЧЕННЯ")
+        : (currentSlot ? "ПОТОЧНЕ ВІДКЛЮЧЕННЯ" : "НАСТУПНЕ ВІДКЛЮЧЕННЯ"));
+      featuredLabel.textColor = new Color("#e4e3df");
+      featuredLabel.font = Font.semiboldSystemFont(10);
+      featuredLabel.minimumScaleFactor = 0.75;
+      featuredLabel.lineLimit = 1;
+
+      featuredCard.addSpacer(2);
+      const featuredTime = featuredCard.addText(schedule.featured.text);
+      featuredTime.textColor = new Color("#f4f3ef");
+      featuredTime.font = Font.boldSystemFont(19);
+      featuredTime.minimumScaleFactor = 0.8;
+      featuredTime.lineLimit = 1;
+      widget.addSpacer(4);
+    }
+
+    const otherItems = schedule.featured
+      ? schedule.items.filter(item => item !== schedule.featured)
+      : schedule.items;
+    otherItems.forEach((item, index) => {
+      const timeRow = widget.addStack();
+      timeRow.addSpacer(12);
+      const timeText = timeRow.addText(item.text);
+      timeText.textColor = new Color("#e4e3df");
+      timeText.font = Font.mediumSystemFont(15);
+      timeText.minimumScaleFactor = 0.85;
+      timeText.lineLimit = 1;
+      if (index < otherItems.length - 1) widget.addSpacer(4);
+    });
+  }
 }
+
+// Consume any remaining height after the schedule so the content stays at the top.
+widget.addSpacer();
 
 Script.setWidget(widget);
 widget.presentSmall();
