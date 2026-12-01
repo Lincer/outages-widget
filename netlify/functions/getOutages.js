@@ -96,7 +96,7 @@ function parseTextSchedule(html, today = getKyivDateString()) {
                 ...base.schedule.subqueues[subqueue],
                 ...additions.flatMap(candidate => candidate.schedule.subqueues[subqueue])
             ]
-            base.schedule.subqueues[subqueue] = [...new Set(combined)].sort(compareTimeSlots)
+            base.schedule.subqueues[subqueue] = mergeTimeSlots(combined)
         }
     }
 
@@ -104,12 +104,32 @@ function parseTextSchedule(html, today = getKyivDateString()) {
     return base.schedule
 }
 
-function compareTimeSlots(a, b) {
-    const startMinute = slot => {
-        const match = slot.match(/^(\d{2}):(\d{2})/)
-        return match ? Number(match[1]) * 60 + Number(match[2]) : Number.MAX_SAFE_INTEGER
+function mergeTimeSlots(slots) {
+    const intervals = [...new Set(slots)].map(slot => {
+        const match = slot.match(/^(\d{2}):(\d{2}) - (\d{2}):(\d{2})$/)
+        if (!match) return null
+        return {
+            start: Number(match[1]) * 60 + Number(match[2]),
+            end: Number(match[3]) * 60 + Number(match[4])
+        }
+    }).filter(Boolean).sort((a, b) => a.start - b.start || a.end - b.end)
+
+    const merged = []
+    for (const interval of intervals) {
+        const previous = merged[merged.length - 1]
+        if (previous && interval.start <= previous.end) {
+            previous.end = Math.max(previous.end, interval.end)
+        } else {
+            merged.push({ ...interval })
+        }
     }
-    return startMinute(a) - startMinute(b)
+
+    const formatTime = minutes => {
+        const hour = Math.floor(minutes / 60)
+        const minute = minutes % 60
+        return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`
+    }
+    return merged.map(({ start, end }) => `${formatTime(start)} - ${formatTime(end)}`)
 }
 
 function parseTextScheduleSection(sectionHtml) {
