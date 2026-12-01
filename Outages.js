@@ -13,7 +13,7 @@ const subqueueNumber = isInversed ? subqueueParam.slice(0, -1) : subqueueParam;
 // Auto-update configuration
 const scriptName = 'Outages';
 const rawUrl = `https://raw.githubusercontent.com/Lincer/outages-widget/main/${scriptName}.js`;
-const currentVersion = "1.6";
+const currentVersion = "1.7";
 
 // Check for updates
 async function checkForUpdates() {
@@ -85,7 +85,7 @@ function isValidOutagesData(data) {
 try {
   const request = new Request(apiURL);
   request.timeoutInterval = 15;
-  const outagesData = await request.loadJSON()
+  const outagesData = await request.loadJSON();
 
   // cache only validated responses
   if (!isValidOutagesData(outagesData)) {
@@ -249,7 +249,28 @@ if (!hasOutageData) {
   errorText.textColor = new Color("#ffe0b2");
   errorText.font = Font.boldSystemFont(15);
   errorText.centerAlignText();
+
+  widget.addSpacer();
+
+  // Refresh button
+  const refreshRow = widget.addStack();
+  refreshRow.addSpacer();
+  const refreshStack = refreshRow.addStack();
+  refreshStack.centerAlignContent();
+  refreshStack.backgroundColor = new Color("#4a6d98");
+  refreshStack.cornerRadius = 16;
+  refreshStack.setPadding(6, 12, 7, 12);
+  const refreshIcon = refreshStack.addImage(SFSymbol.named("arrow.clockwise").image);
+  refreshIcon.imageSize = new Size(13, 13);
+  refreshIcon.tintColor = new Color("#ffffff");
+  refreshStack.addSpacer(5);
+  const refreshLabel = refreshStack.addText("Оновити");
+  refreshLabel.textColor = new Color("#ffffff");
+  refreshLabel.font = Font.semiboldSystemFont(15);
+  refreshStack.setAction("Оновити", { id: "refresh" });
+  refreshRow.addSpacer();
 }
+
 // no planned outages
 else if (timeStrings.length < 1) {
   const nameText = widget.addText(isInversed
@@ -327,10 +348,10 @@ else {
       if (index < otherItems.length - 1) widget.addSpacer(4);
     });
   }
-}
 
-// Consume any remaining height after the schedule so the content stays at the top.
-widget.addSpacer();
+  // Consume any remaining height after the schedule so the content stays at the top.
+  widget.addSpacer();
+}
 
 Script.setWidget(widget);
 widget.presentSmall();
