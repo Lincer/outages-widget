@@ -161,60 +161,6 @@ function getVisibleOutages(slots, now = new Date()) {
   return { featured, items: [featured, ...remaining].filter(Boolean).slice(0, 4), isCurrent: Boolean(current) };
 }
 
-function makeInterruptedBulbIcon(color, slashColor) {
-  const context = new DrawContext();
-  context.size = new Size(18, 18);
-  context.opaque = false;
-  context.setFillColor(color);
-  context.setStrokeColor(color);
-  context.setLineWidth(2);
-
-  const bulb = new Path();
-  bulb.move(new Point(9, 1.5));
-  bulb.addCurve(new Point(14.5, 7.5), new Point(14.5, 2.5), new Point(15, 5));
-  bulb.addCurve(new Point(12, 11.8), new Point(14, 10), new Point(13, 11));
-  bulb.addLine(new Point(11.5, 12.8));
-  bulb.addLine(new Point(6.5, 12.8));
-  bulb.addLine(new Point(6, 11.8));
-  bulb.addCurve(new Point(3.5, 7.5), new Point(4, 10), new Point(3.5, 9));
-  bulb.addCurve(new Point(9, 1.5), new Point(3, 3), new Point(4, 1.5));
-  bulb.closeSubpath();
-  context.addPath(bulb);
-  context.fillPath();
-
-  // A darker, tapered screw base keeps the bulb silhouette recognizable.
-  context.setFillColor(new Color("#d99c4b"));
-  const base = new Path();
-  base.move(new Point(6.5, 12.2));
-  base.addLine(new Point(11.5, 12.2));
-  base.addLine(new Point(10.8, 16.2));
-  base.addLine(new Point(7.2, 16.2));
-  base.closeSubpath();
-  context.addPath(base);
-  context.fillPath();
-
-  const threads = new Path();
-  threads.move(new Point(6.9, 13.3));
-  threads.addLine(new Point(11.1, 13.3));
-  threads.move(new Point(7.1, 14.5));
-  threads.addLine(new Point(10.9, 14.5));
-  threads.move(new Point(7.3, 15.7));
-  threads.addLine(new Point(10.7, 15.7));
-  context.setStrokeColor(new Color("#ffe6bb"));
-  context.setLineWidth(1);
-  context.addPath(threads);
-  context.strokePath();
-
-  const slash = new Path();
-  slash.move(new Point(2, 16));
-  slash.addLine(new Point(16, 2));
-  context.setStrokeColor(slashColor);
-  context.setLineWidth(2.5);
-  context.addPath(slash);
-  context.strokePath();
-  return context.getImage();
-}
-
 // Widget layout
 // Keep the original blue palette and use a softly lighter blue for emphasis.
 function createGradientBackground(widget, colors) {
@@ -315,17 +261,14 @@ else {
       const featuredLabelRow = featuredCard.addStack();
       featuredLabelRow.centerAlignContent();
       const currentSlot = schedule.isCurrent;
-      const hasCustomCurrentIcon = currentSlot && !isInversed;
-      const featuredIconImage = currentSlot && !isInversed
-        ? makeInterruptedBulbIcon(new Color("#f0c078"), new Color("#e34646"))
-        : SFSymbol.named(currentSlot ? (isInversed ? "lightbulb.fill" : "bolt.fill") : "clock").image;
+      const featuredIconImage = SFSymbol.named(
+        currentSlot ? (isInversed ? "lightbulb.fill" : "lightbulb.slash.fill") : "clock"
+      ).image;
       const featuredIcon = featuredLabelRow.addImage(featuredIconImage);
-      featuredIcon.imageSize = hasCustomCurrentIcon ? new Size(15, 15) : new Size(12, 12);
-      if (!hasCustomCurrentIcon) {
-        featuredIcon.tintColor = currentSlot
-          ? (isInversed ? new Color("#b8dfa7") : new Color("#f0c078"))
-          : new Color("#d9e4f1");
-      }
+      featuredIcon.imageSize = new Size(12, 12);
+      featuredIcon.tintColor = currentSlot
+        ? (isInversed ? new Color("#b8dfa7") : new Color("#f0c078"))
+        : new Color("#d9e4f1");
       featuredLabelRow.addSpacer(4);
 
       const featuredLabel = featuredLabelRow.addText(isInversed
