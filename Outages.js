@@ -203,7 +203,7 @@ widget.addSpacer(6);
 // wasn't able to fetch data, and cache expired/non-existant
 if (!hasOutageData) {
   const errorText = widget.addText("Не вдалося оновити дані");
-  errorText.textColor = new Color("#ffe0b2");
+  errorText.textColor = new Color("#ffffff");
   errorText.font = Font.boldSystemFont(15);
   errorText.centerAlignText();
 
@@ -230,9 +230,7 @@ if (!hasOutageData) {
 
 // no planned outages
 else if (timeStrings.length < 1) {
-  const nameText = widget.addText(isInversed
-    ? "Періодів підключення немає"
-    : "Заплановані відключення відсутні");
+  const nameText = widget.addText("Заплановані відключення відсутні");
   nameText.textColor = new Color("#e4e3df");
   nameText.font = Font.regularSystemFont(16);
   nameText.centerAlignText();
@@ -241,13 +239,14 @@ else if (timeStrings.length < 1) {
 else {
   const schedule = getVisibleOutages(timeStrings);
 
+  // nothing left for today
   if (schedule.items.length === 0) {
-    const doneText = widget.addText(isInversed
-      ? "Періодів підключення більше немає"
-      : "Відключень більше немає");
+    widget.addSpacer();
+    const doneText = widget.addText("Відключень на сьогодні більше немає");
     doneText.textColor = new Color("#e4e3df");
     doneText.font = Font.regularSystemFont(14);
     doneText.centerAlignText();
+    widget.addSpacer();
   } else {
     if (schedule.featured) {
       const featuredCard = widget.addStack();
@@ -301,10 +300,10 @@ else {
       timeText.lineLimit = 1;
       if (index < otherItems.length - 1) widget.addSpacer(4);
     });
+    
+    // Consume any remaining height after the schedule so the content stays at the top.
+    widget.addSpacer();
   }
-
-  // Consume any remaining height after the schedule so the content stays at the top.
-  widget.addSpacer();
 }
 
 Script.setWidget(widget);
