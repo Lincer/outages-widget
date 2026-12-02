@@ -13,7 +13,7 @@ const subqueueNumber = isInversed ? subqueueParam.slice(0, -1) : subqueueParam;
 // Auto-update configuration
 const scriptName = 'Outages';
 const rawUrl = `https://raw.githubusercontent.com/Lincer/outages-widget/main/${scriptName}.js`;
-const currentVersion = "1.7";
+const currentVersion = "1.8";
 
 // Check for updates
 async function checkForUpdates() {
@@ -82,6 +82,12 @@ function isValidOutagesData(data) {
   return Array.isArray(queueTimes) && queueTimes.every(time => typeof time === 'string');
 }
 
+async function ensureFileDownloaded(filePath) {
+  if (fm.fileExists(filePath) && fm.isFileStoredIniCloud(filePath)) {
+    await fm.downloadFileFromiCloud(filePath);
+  }
+}
+
 try {
   const request = new Request(apiURL);
   request.timeoutInterval = 15;
@@ -91,6 +97,7 @@ try {
   if (!isValidOutagesData(outagesData)) {
     throw new Error('API returned invalid outage data');
   }
+  await ensureFileDownloaded(cachePath);
   fm.writeString(cachePath, JSON.stringify(outagesData));
 
   outagesDate = outagesData.date;
@@ -100,7 +107,11 @@ try {
   // if the update failed, take times from the cache
   try {
     if (fm.fileExists(cachePath)) {
+      await ensureFileDownloaded(cachePath);
       const cacheContent = JSON.parse(fm.readString(cachePath));
+      if (!isValidOutagesData(cacheContent)) {
+        throw new Error('Cached outage data is invalid');
+      }
       outagesDate = cacheContent.date;
       timeStrings = cacheContent.subqueues[subqueueNumber];
       hasOutageData = true;
